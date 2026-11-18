@@ -4,13 +4,12 @@ Independently deployable **internal** notification service for the KOOI SaaS
 platform. Discord is a notification surface only — KOOI remains the source of
 truth for all business data and lifecycle state.
 
-> **Current scope: Phase 4 — `payment.completed` delivery end-to-end.**
-> Other event types are acknowledged without enqueue until their contracts and
-> templates are added in later slices.
+> **Current scope: five registered event contracts with Phase 6 verification.**
+> Unknown/future event types are acknowledged without enqueue.
 
 ---
 
-## Phase 4 decisions
+## Architecture decisions
 
 | Decision | Rationale |
 |---|---|
@@ -19,9 +18,9 @@ truth for all business data and lifecycle state.
 | Header names `x-kooi-timestamp` / `x-kooi-signature` | Deliberately distinct from provider→KOOI webhooks (`x-webhook-secret`, Razorpay signatures). |
 | `eventSink` seam in `createApp` | HTTP ingest stays decoupled from delivery. `server.ts` injects the real pipeline; tests inject fakes. |
 | Redis via BullMQ as **transport only** | Distinct prefix `{discord}` and queue `discord-delivery`. No delivery-status keys, no Postgres delivery table. |
-| In-memory dedupe with TTL | Process-local `Map`; no Redis/DB dedupe records. Deterministic event IDs + Phase 5 outbox give durability later. |
+| In-memory dedupe with TTL | Process-local `Map`; no Redis/DB dedupe records. Deterministic event IDs and the backend outbox provide durability while this process discards its cache. |
 | Sensitive-data deny-list **before** Zod | Runs on raw `data`, so smuggled unknown keys (phone, transcript, recording, secrets, CSV, raw URLs, Cloudinary URLs) are caught even though Zod would strip them. |
-| Supported events only; unknown acknowledged | `campaign.*`, `batch.*`, `wallet.*`, etc. are logged and skipped (no enqueue) so the backend is never blocked by this service knowing one event type. |
+| Supported events only; unknown acknowledged | `payment.completed`, `batch.uploaded`, `batch.completed`, `batch.failed`, and `wallet.low_balance` are registered; other event types are logged and skipped (no enqueue). |
 | Money displayed from integer paisa | `49900` paise → `₹499.00`. Currency-aware formatting in the template. |
 | Least privilege: `GatewayIntentBits.Guilds` only | No privileged intents; no message/member reading. Bot permissions: View Channels + Send Messages + Embed Links (`19456`). |
 | No delivery persistence | Status lives in structured Winston logs. After final retry failure a system-channel embed is posted. |
@@ -38,7 +37,7 @@ truth for all business data and lifecycle state.
 ### Delivery pipeline order
 
 1. Raw sensitive-data deny-list
-2. Typed contract resolution (`payment.completed` v1 only for now)
+2. Typed contract resolution (registered v1 contracts)
 3. In-memory dedupe (`eventId`, TTL)
 4. Channel routing
 5. Embed rendering (allow-listed fields only)
@@ -61,8 +60,8 @@ discord-notification-service/
 │   │   ├── embed.types.ts            # serializable embed DTO
 │   ├── errors/app-error.ts           # HTTP-mappable error types
 │   ├── events/
-│   │   ├── contracts/payment-completed.ts  # typed Zod contract
-│   │   ├── event-contracts.ts        # resolves supported event types
+│   │   ├── contracts/                # five typed Zod contracts
+│   │   ├── event-contracts.ts        # resolves registered event types
 │   │   ├── event-validator.ts        # generic versioned envelope validation + EventSink
 │   │   ├── routing.ts                # event type -> channel; dashboard URL builder
 │   │   ├── sensitive-data.ts         # deny-list guard
@@ -77,9 +76,9 @@ discord-notification-service/
 │   ├── services/
 │   │   ├── event-delivery-pipeline.ts
 │   │   └── idempotency.ts
-│   ├── templates/payment-completed.template.ts
+│   ├── templates/                    # five allow-listed embed templates
 │   └── types/express.d.ts            # Request.rawBody augmentation
-├── tests/                            # Vitest + supertest (13 files, 90 tests)
+├── tests/                            # Vitest + supertest (21 files, 143 tests)
 ├── .env.example
 ├── vitest.config.mts
 └── tsconfig.json
@@ -146,6 +145,16 @@ await fetch("http://localhost:3005/api/v1/events", {
 `purpose` ∈ `ONBOARDING | WALLET_TOPUP`. `dashboardPath` must start with `/`
 and is composed with `FRONTEND_URL` (e.g. `http://localhost:3001/billing`).
 
+### Registered events
+
+| Event type | Channel config | Backend condition |
+|---|---|---|
+| `payment.completed` | payments | Payment captured successfully |
+| `batch.uploaded` | batches | Batch accepted for processing |
+| `batch.completed` | batches | Provider finalization completed |
+| `batch.failed` | batches | Processing failed; user-friendly reason only |
+| `wallet.low_balance` | payments | Active-plan threshold crossing; re-arms after recovery |
+
 ---
 
 ## Local setup
@@ -153,7 +162,7 @@ and is composed with `FRONTEND_URL` (e.g. `http://localhost:3001/billing`).
 1. `npm install`
 2. `cp .env.example .env` and fill the real values.
    - `DISCORD_BOT_TOKEN` and `KOOI_WEBHOOK_SECRET` are secrets — never commit or paste them.
-   - Generate the shared secret with `openssl rand -hex 32`. The **same** value is added to the KOOI backend in Phase 5.
+   - Generate the shared secret with `openssl rand -hex 32`. The **same** value is added to the KOOI backend as `DISCORD_WEBHOOK_SECRET`.
    - `REDIS_URL` must point at a reachable Redis instance (transport only).
 3. The bot must already be invited to guild `1548304381080772660` with View Channels + Send Messages + Embed Links.
 4. Start a Redis instance reachable at `REDIS_URL` (job transport only — no
@@ -177,36 +186,42 @@ because they use a fake producer and never construct a real queue).
   loading correctly and Redis itself is not reachable — start Redis or fix
   `REDIS_URL`.
 
-### Phase 5 — backend publisher wiring
+### Backend publisher wiring
 
-The KOOI backend emits `payment.completed` from `CompletePaymentUseCase` via
-`HttpDiscordEventsPublisher`. Add these to the **backend** `.env`:
+The KOOI backend emits all five registered events through a shared publisher.
+By default the envelope is appended to the Postgres `DiscordEventOutbox` and a
+polling relay signs and POSTs it; set `DISCORD_OUTBOX_ENABLED=false` to use the
+direct HTTP publisher instead. Add these to the **backend** `.env`:
 
 ```bash
 DISCORD_NOTIFICATIONS_ENABLED=true
 DISCORD_NOTIFICATION_SERVICE_URL=http://localhost:3005
 DISCORD_WEBHOOK_SECRET=<same value as this service's KOOI_WEBHOOK_SECRET>
 DISCORD_NOTIFICATION_TIMEOUT_MS=3000
+DISCORD_OUTBOX_ENABLED=true
+DISCORD_OUTBOX_POLL_MS=5000
+DISCORD_OUTBOX_BATCH_SIZE=50
 ```
 
 Publishing is a no-op unless `DISCORD_NOTIFICATIONS_ENABLED=true` **and** the
-secret is non-empty. Publish failures are logged only — they never fail the
-payment. The backend signs with
+secret is non-empty. Outbox append failures and relay transport failures are
+logged, never propagated to the business operation. The backend signs with
 `HMAC_SHA256(secret, "<x-kooi-timestamp>.<exact raw JSON bytes>")`, matching
 `src/middleware/verify-kooi-signature.ts`.
 
-The same publisher now also emits `batch.uploaded` from
-`EnqueueBatchUploadUseCase` on both the CSV and manual upload paths. It is
-routed to `#batch-notifications` with an allow-listed data set (tenant,
-campaign, batch IDs/names, status, provider, relative dashboard path) — never
-phone numbers, CSV contents, or raw file URLs.
+Emission points: `payment.completed` after successful capture, `batch.uploaded`
+after batch acceptance, `batch.completed`/`batch.failed` after the batch worker
+reaches a terminal state, and `wallet.low_balance` on the active-plan threshold
+crossing. Batch failure payloads contain only the user-friendly reason; no
+technical error, phone number, CSV content, recording, transcript, or raw file
+URL is sent.
 
 ---
 
 ## Testing instructions
 
 ```bash
-npm test       # 101 tests across 15 files, all should pass
+npm test       # 143 tests across 21 files, all should pass
 npm run build  # TypeScript compile check
 ```
 
@@ -215,26 +230,35 @@ use fakes and a fixed test secret.
 
 What the suite proves:
 
-- **Phase 3 baseline:** config fails fast; HMAC accepts valid/tampered/stale/
-  future/non-hex cases correctly; `202`/`400`/`401` responses; health routes;
-  idempotent shutdown.
-- **Contracts:** `payment.completed` and `batch.uploaded` resolve typed; wrong
-  version, negative/fractional amount, unknown purpose/status/provider, relative
-  path without `/`, and missing required fields are rejected.
-- **Sensitive data:** phone keys/values, transcript, recording, API keys,
-  secrets, CSV contents, raw file URLs, Cloudinary URLs and arbitrary `http(s)`
-  URLs rejected — including nested objects.
-- **Dedupe:** only repeated IDs flagged; forgotten after TTL.
-- **Routing:** all `payment.*`/`wallet.*`, `campaign.*`, `batch.*`, `system.*`
-  prefixes mapped; dashboard URL joined correctly.
-- **Template:** allow-listed fields rendered for both events, `₹499.00`
-  formatting, optional Razorpay fields omitted, no sensitive strings serialized.
-- **Queue:** processor sends to routed channel and logs message id/attempt;
-  failures propagate for BullMQ retry; final-attempt system alert posted and
-  alert failures swallowed; Redis URL parsed (host/port/password/db).
+- **Baseline:** config fails fast; HMAC accepts valid requests and rejects
+  tampered, stale, future, malformed, and non-hex signatures; health routes and
+  graceful shutdown work.
+- **Contracts:** all five registered events resolve to typed v1 contracts;
+  invalid versions, amounts, statuses, providers, paths, and missing fields are
+  rejected.
+- **Sensitive data:** phone keys/values, transcripts, recordings, API keys,
+  secrets, CSV contents, raw file URLs, Cloudinary URLs, and arbitrary `http(s)`
+  URLs are rejected — including nested objects.
+- **Dedupe:** only repeated IDs are skipped; entries expire after the TTL.
+- **Routing:** all `payment.*`/`wallet.*`, `campaign.*`, `batch.*`, and
+  `system.*` prefixes map to configured channels; dashboard URLs join correctly.
+- **Templates:** all five embeds use allow-listed fields, `₹499.00` formatting,
+  and no sensitive strings.
+- **Queue:** processor sends to the routed channel and logs the message ID;
+  failures propagate for retry; final-attempt system alerts are posted and
+  alert failures are swallowed; bounded exponential backoff is configured for
+  rate limits and outages.
 - **Pipeline:** validate → resolve → dedupe → route → render → enqueue order;
-  duplicates/unknown events skipped; sensitive/broken events rejected before
-  enqueue; enqueue failures propagated.
+  duplicates and unknown types skip enqueue; sensitive/broken events are
+  rejected; enqueue failures propagate.
+- **Phase 6 integration/security:** signed HTTP requests reach the queue for all
+  five events; duplicate IDs produce one job; swapped bodies get `401`;
+  signed sensitive data gets `400`; queue outages return `500` without crashing;
+  the bot opens only the non-privileged `Guilds` intent.
+
+The backend suite separately covers outbox append, relay retry/deferral, 429
+surfacing, business-operation isolation during notification failures, and the
+`batch.completed` / `batch.failed` / `wallet.low_balance` emission rules.
 
 ### Manual smoke test (needs configured bot + Redis)
 
@@ -259,19 +283,19 @@ With both services running, Redis up, and the backend env vars above set:
 2. Expect a `📥 Batch uploaded` embed in `#batch-notifications` with the tenant,
    campaign, generated batch name, `PROCESSING` status, provider, and a
    dashboard link.
-3. Repeat with the notification service stopped — the upload must still succeed;
-   the backend only logs `failed to publish KOOI event`.
+3. Repeat with the notification service stopped — the upload must still succeed.
+   With the outbox enabled, the relay logs `Discord outbox delivery deferred`
+   and retries on the next tick; with direct publishing, the backend logs
+   `failed to publish KOOI event`.
 4. Send a `batch.uploaded` event with a phone key or `rawFileUrl` and confirm it
    is rejected by the sensitive-data guard before enqueue.
 
 ---
 
-## Not included until later phases
+## Remaining rollout prerequisites
 
-- **Phase 5 remainder:** outbox/relay for durable delivery; then `batch.completed`,
-  `batch.failed`, and `wallet.low_balance` (from active
-  `PlanVersion.lowBalanceThreshold` crossing/re-arm semantics).
-- **Phase 6:** failure/duplicate/downtime/rate-limit test matrix.
-- **Phase 7:** PM2, Nginx/TLS, VPS secrets and restart policy.
-
-Stop here for approval before starting Phase 5.
+- Discord Admin and Developer role IDs still need to be supplied for the final
+  channel-access review. The service only posts to the four approved internal
+  channel IDs, uses no privileged intents, and never reads messages or member
+  data.
+- **Phase 7:** PM2, Nginx/TLS, VPS secrets, and restart policy.

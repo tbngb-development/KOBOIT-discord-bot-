@@ -1,6 +1,16 @@
 import { EventValidationError } from "../errors/app-error";
 import type { DiscordEventEnvelope } from "./event-validator";
 import {
+  BATCH_COMPLETED_EVENT,
+  batchCompletedEventSchema,
+  type BatchCompletedEvent,
+} from "./contracts/batch-completed";
+import {
+  BATCH_FAILED_EVENT,
+  batchFailedEventSchema,
+  type BatchFailedEvent,
+} from "./contracts/batch-failed";
+import {
   BATCH_UPLOADED_EVENT,
   batchUploadedEventSchema,
   type BatchUploadedEvent,
@@ -10,8 +20,18 @@ import {
   paymentCompletedEventSchema,
   type PaymentCompletedEvent,
 } from "./contracts/payment-completed";
+import {
+  WALLET_LOW_BALANCE_EVENT,
+  walletLowBalanceEventSchema,
+  type WalletLowBalanceEvent,
+} from "./contracts/wallet-low-balance";
 
-export type KnownEvent = PaymentCompletedEvent | BatchUploadedEvent;
+export type KnownEvent =
+  | PaymentCompletedEvent
+  | BatchUploadedEvent
+  | BatchCompletedEvent
+  | BatchFailedEvent
+  | WalletLowBalanceEvent;
 
 export type ResolvedEvent =
   | { supported: true; event: KnownEvent }
@@ -48,6 +68,36 @@ export function resolveKnownEvent(envelope: DiscordEventEnvelope): ResolvedEvent
     if (!result.success) {
       throw new EventValidationError(
         validationMessage(BATCH_UPLOADED_EVENT, result.error.issues),
+      );
+    }
+    return { supported: true, event: result.data };
+  }
+
+  if (envelope.eventType === BATCH_COMPLETED_EVENT) {
+    const result = batchCompletedEventSchema.safeParse(envelope);
+    if (!result.success) {
+      throw new EventValidationError(
+        validationMessage(BATCH_COMPLETED_EVENT, result.error.issues),
+      );
+    }
+    return { supported: true, event: result.data };
+  }
+
+  if (envelope.eventType === BATCH_FAILED_EVENT) {
+    const result = batchFailedEventSchema.safeParse(envelope);
+    if (!result.success) {
+      throw new EventValidationError(
+        validationMessage(BATCH_FAILED_EVENT, result.error.issues),
+      );
+    }
+    return { supported: true, event: result.data };
+  }
+
+  if (envelope.eventType === WALLET_LOW_BALANCE_EVENT) {
+    const result = walletLowBalanceEventSchema.safeParse(envelope);
+    if (!result.success) {
+      throw new EventValidationError(
+        validationMessage(WALLET_LOW_BALANCE_EVENT, result.error.issues),
       );
     }
     return { supported: true, event: result.data };

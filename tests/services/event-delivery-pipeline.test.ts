@@ -6,8 +6,11 @@ import {
   fakeProducer,
   makeConfig,
   silentLogger,
+  validBatchCompletedEvent,
+  validBatchFailedEvent,
   validBatchUploadedEvent,
   validEvent,
+  validWalletLowBalanceEvent,
 } from "../helpers";
 
 function setup(overrides: {
@@ -64,6 +67,44 @@ describe("event delivery pipeline", () => {
     expect(job.embed.url).toBe(
       "http://localhost:3001/campaigns/camp-1/batches",
     );
+  });
+
+  it.each([
+    [
+      "batch.completed",
+      validBatchCompletedEvent,
+      "batches-channel",
+      "http://localhost:3001/campaigns/camp-1/batches",
+    ],
+    [
+      "batch.failed",
+      validBatchFailedEvent,
+      "batches-channel",
+      "http://localhost:3001/campaigns/camp-1/batches",
+    ],
+    [
+      "wallet.low_balance",
+      validWalletLowBalanceEvent,
+      "payments-channel",
+      "http://localhost:3001/billing",
+    ],
+  ])("routes %s to its channel with a rendered embed", async (
+    _label,
+    buildEvent,
+    channelId,
+    dashboardUrl,
+  ) => {
+    const { pipeline, enqueue } = setup();
+    const event = buildEvent();
+
+    await pipeline(event);
+
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    const job = enqueue.mock.calls[0][0];
+    expect(job.eventType).toBe(event.eventType);
+    expect(job.channelId).toBe(channelId);
+    expect(job.embed.title).toEqual(expect.any(String));
+    expect(job.embed.url).toBe(dashboardUrl);
   });
 
   it("skips enqueue for a duplicate event id", async () => {

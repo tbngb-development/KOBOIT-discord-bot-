@@ -116,6 +116,74 @@ export function validBatchUploadedEvent(overrides: Record<string, unknown> = {})
   };
 }
 
+export function validBatchCompletedEvent(overrides: Record<string, unknown> = {}) {
+  return {
+    eventId: "batch.completed:batch-1:processed",
+    eventType: "batch.completed",
+    eventVersion: 1,
+    occurredAt: "2026-11-17T10:05:00.000Z",
+    tenantId: "tenant-1",
+    source: "kooi-backend",
+    data: {
+      tenantName: "Acme Motors",
+      tenantId: "tenant-1",
+      campaignId: "camp-1",
+      campaignName: "Winter Sale 2026",
+      batchId: "batch-1",
+      batchName: "BTH001-winter-sale-2026-lb_8f21e4b3",
+      provider: "BOLNA",
+      totalLeads: 100,
+      validLeads: 95,
+      invalidLeads: 5,
+      finalStatus: "CREATED",
+      dashboardPath: "/campaigns/camp-1/batches",
+    },
+    ...overrides,
+  };
+}
+
+export function validBatchFailedEvent(overrides: Record<string, unknown> = {}) {
+  return {
+    eventId: "batch.failed:batch-1:processing",
+    eventType: "batch.failed",
+    eventVersion: 1,
+    occurredAt: "2026-11-17T10:04:00.000Z",
+    tenantId: "tenant-1",
+    source: "kooi-backend",
+    data: {
+      tenantName: "Acme Motors",
+      tenantId: "tenant-1",
+      campaignId: "camp-1",
+      campaignName: "Winter Sale 2026",
+      batchId: "batch-1",
+      batchName: "BTH001-winter-sale-2026-lb_8f21e4b3",
+      provider: "BOLNA",
+      failureReason: "Uploaded file contains no data rows.",
+      dashboardPath: "/campaigns/camp-1/batches",
+    },
+    ...overrides,
+  };
+}
+
+export function validWalletLowBalanceEvent(overrides: Record<string, unknown> = {}) {
+  return {
+    eventId: "wallet.low_balance:tenant-1:crossed",
+    eventType: "wallet.low_balance",
+    eventVersion: 1,
+    occurredAt: "2026-11-17T10:06:00.000Z",
+    tenantId: "tenant-1",
+    source: "kooi-backend",
+    data: {
+      tenantName: "Acme Motors",
+      tenantId: "tenant-1",
+      balancePaisa: 40000,
+      thresholdPaisa: 50000,
+      dashboardPath: "/billing",
+    },
+    ...overrides,
+  };
+}
+
 export function signBody(
   timestamp: string,
   rawBody: string,
