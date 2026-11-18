@@ -25,18 +25,24 @@ describe("loadConfig", () => {
     expect(config.frontendUrl).toBe("http://localhost:3001");
     expect(config.webhook.secret).toBe("a-very-long-random-secret");
     expect(config.webhook.timestampSkewMs).toBe(300_000);
+    expect(config.redis.url).toBe("redis://localhost:6379");
+    expect(config.redis.prefix).toBe("{discord}");
+    expect(config.eventDedupeTtlMs).toBe(3_600_000);
     expect(config.discord.guildId).toBe("1548304381080772660");
     expect(config.discord.channels.payments).toBe("1572258340875010118");
     expect(config.discord.channels.system).toBe("1572258432378208407");
   });
 
-  it("applies PORT, skew, log level and frontend URL overrides", () => {
+  it("applies overrides for port, skew, redis, dedupe and frontend URL", () => {
     const config = loadConfig({
       ...validEnv,
       PORT: "4100",
       NODE_ENV: "production",
       LOG_LEVEL: "warn",
       WEBHOOK_TIMESTAMP_SKEW_MS: "60000",
+      REDIS_URL: "redis://redis.internal:6380/2",
+      REDIS_PREFIX: "{discord-test}",
+      EVENT_DEDUPE_TTL_MS: "120000",
       FRONTEND_URL: "https://app.kooi.in",
     });
 
@@ -45,6 +51,9 @@ describe("loadConfig", () => {
     expect(config.isDev).toBe(false);
     expect(config.logLevel).toBe("warn");
     expect(config.webhook.timestampSkewMs).toBe(60_000);
+    expect(config.redis.url).toBe("redis://redis.internal:6380/2");
+    expect(config.redis.prefix).toBe("{discord-test}");
+    expect(config.eventDedupeTtlMs).toBe(120_000);
     expect(config.frontendUrl).toBe("https://app.kooi.in");
   });
 
@@ -84,5 +93,11 @@ describe("loadConfig", () => {
     expect(() =>
       loadConfig({ ...validEnv, WEBHOOK_TIMESTAMP_SKEW_MS: "abc" }),
     ).toThrow(/WEBHOOK_TIMESTAMP_SKEW_MS/);
+  });
+
+  it("rejects a non-numeric dedupe TTL", () => {
+    expect(() => loadConfig({ ...validEnv, EVENT_DEDUPE_TTL_MS: "abc" })).toThrow(
+      /EVENT_DEDUPE_TTL_MS/,
+    );
   });
 });

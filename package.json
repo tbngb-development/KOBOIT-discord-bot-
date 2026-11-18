@@ -12,10 +12,12 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "bullmq": "^6.7.7",
     "discord.js": "^14.16.0",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "helmet": "^8.3.0",
+    "ioredis": "^6.0.0",
     "winston": "^3.19.0",
     "zod": "^4.4.3"
   },

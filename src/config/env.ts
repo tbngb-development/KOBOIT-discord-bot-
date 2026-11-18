@@ -10,6 +10,11 @@ export interface AppConfig {
   serviceName: string;
   version: string;
   frontendUrl: string;
+  redis: {
+    url: string;
+    prefix: string;
+  };
+  eventDedupeTtlMs: number;
   discord: {
     botToken: string;
     clientId: string;
@@ -77,6 +82,11 @@ export function loadConfig(source: EnvSource = process.env): AppConfig {
     serviceName: SERVICE_NAME,
     version: VERSION,
     frontendUrl: optionalEnv(source, "FRONTEND_URL") ?? "http://localhost:3001",
+    redis: {
+      url: optionalEnv(source, "REDIS_URL") ?? "redis://localhost:6379",
+      prefix: optionalEnv(source, "REDIS_PREFIX") ?? "{discord}",
+    },
+    eventDedupeTtlMs: positiveIntEnv(source, "EVENT_DEDUPE_TTL_MS", 3_600_000),
     discord: {
       botToken: requireEnv(source, "DISCORD_BOT_TOKEN"),
       clientId: requireEnv(source, "DISCORD_CLIENT_ID"),

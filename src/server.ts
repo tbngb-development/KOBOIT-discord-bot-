@@ -4,21 +4,42 @@ import { loadConfig } from "./config/env";
 import { DiscordJsGateway } from "./discord/discord-client";
 import type { EventSink } from "./events/event-validator";
 import { createLogger } from "./logging/logger";
+import {
+  createBullDeliveryProducer,
+  createDeliveryProcessor,
+  createDeliveryWorker,
+  createFailedJobHandler,
+  MAX_DELIVERY_ATTEMPTS,
+} from "./queue/delivery-queue";
 import { createShutdownHandler } from "./server/shutdown";
+import { createEventDeliveryPipeline } from "./services/event-delivery-pipeline";
+import { createInMemoryIdempotencyGuard } from "./services/idempotency";
 
 async function main(): Promise<void> {
   const config = loadConfig();
   const logger = createLogger(config);
   const discord = new DiscordJsGateway(config.discord.botToken, logger);
 
-  // Phase 4 replaces this with the enqueue step. Keeping it as a sink seam
-  // means the HTTP receiver is already decoupled from delivery.
-  const eventSink: EventSink = async (event) => {
-    logger.info("event received (delivery pipeline arrives in phase 4)", {
-      eventId: event.eventId,
-      eventType: event.eventType,
-    });
-  };
+  const producer = createBullDeliveryProducer(config, logger);
+  const worker = createDeliveryWorker(
+    config,
+    logger,
+    createDeliveryProcessor({ gateway: discord, logger }),
+    createFailedJobHandler({
+      gateway: discord,
+      logger,
+      config,
+      maxAttempts: MAX_DELIVERY_ATTEMPTS,
+    }),
+  );
+
+  // The HTTP receiver stays decoupled from delivery via this typed seam.
+  const eventSink: EventSink = createEventDeliveryPipeline({
+    config,
+    logger,
+    producer,
+    idempotency: createInMemoryIdempotencyGuard(config.eventDedupeTtlMs),
+  });
 
   const app = createApp({ config, logger, discord, eventSink });
 
@@ -37,6 +58,8 @@ async function main(): Promise<void> {
           httpServer.close((error) => (error ? reject(error) : resolve()));
         }),
     },
+    { name: "delivery-worker", close: () => worker.close() },
+    { name: "delivery-producer", close: () => producer.close() },
     { name: "discord", close: () => discord.destroy() },
   ]);
 

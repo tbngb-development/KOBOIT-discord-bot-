@@ -1,0 +1,120 @@
+import { describe, it, expect, vi } from "vitest";
+import { createEventDeliveryPipeline } from "../../src/services/event-delivery-pipeline";
+import type { IdempotencyGuard } from "../../src/services/idempotency";
+import type { DeliveryProducer } from "../../src/queue/delivery-queue";
+import {
+  fakeProducer,
+  makeConfig,
+  silentLogger,
+  validBatchUploadedEvent,
+  validEvent,
+} from "../helpers";
+
+function setup(overrides: {
+  producer?: DeliveryProducer;
+  guard?: IdempotencyGuard;
+} = {}) {
+  const enqueue = vi.fn().mockResolvedValue(undefined);
+  const producer: DeliveryProducer = overrides.producer ?? {
+    enqueue,
+    close: async () => {},
+  };
+  const guard: IdempotencyGuard = overrides.guard ?? {
+    isDuplicate: vi.fn().mockReturnValue(false),
+  };
+
+  const pipeline = createEventDeliveryPipeline({
+    config: makeConfig(),
+    logger: silentLogger,
+    producer,
+    idempotency: guard,
+  });
+
+  return { pipeline, producer, guard, enqueue };
+}
+
+describe("event delivery pipeline", () => {
+  it("validates, routes, renders and enqueues a supported event", async () => {
+    const { pipeline, enqueue } = setup();
+    const event = validEvent();
+
+    await pipeline(event);
+
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    const job = enqueue.mock.calls[0][0];
+    expect(job.eventId).toBe(event.eventId);
+    expect(job.eventType).toBe("payment.completed");
+    expect(job.channelId).toBe("payments-channel");
+    expect(job.embed.title).toContain("Payment");
+    expect(job.embed.url).toBe("http://localhost:3001/billing");
+  });
+
+  it("routes batch.uploaded to the batches channel with a batch embed", async () => {
+    const { pipeline, enqueue } = setup();
+    const event = validBatchUploadedEvent();
+
+    await pipeline(event);
+
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    const job = enqueue.mock.calls[0][0];
+    expect(job.eventId).toBe(event.eventId);
+    expect(job.eventType).toBe("batch.uploaded");
+    expect(job.channelId).toBe("batches-channel");
+    expect(job.embed.title).toContain("Batch");
+    expect(job.embed.url).toBe(
+      "http://localhost:3001/campaigns/camp-1/batches",
+    );
+  });
+
+  it("skips enqueue for a duplicate event id", async () => {
+    const { pipeline, enqueue } = setup({
+      guard: { isDuplicate: () => true },
+    });
+
+    await pipeline(validEvent());
+
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it("skips enqueue for an unregistered event type", async () => {
+    const { pipeline, enqueue } = setup();
+
+    await pipeline(validEvent({ eventType: "campaign.created" }));
+
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it("rejects sensitive data before enqueue", async () => {
+    const { pipeline, enqueue } = setup();
+    const event = validEvent();
+
+    await expect(
+      pipeline({
+        ...event,
+        data: { ...event.data, phone: "9876543210" },
+      }),
+    ).rejects.toThrow(/sensitive/i);
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it("rejects a broken event contract before enqueue", async () => {
+    const { pipeline, enqueue } = setup();
+    const event = validEvent();
+
+    await expect(
+      pipeline({
+        ...event,
+        data: { ...event.data, tenantName: undefined },
+      }),
+    ).rejects.toThrow(/Invalid payment.completed event/);
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it("propagates enqueue failures so the receiver can report them", async () => {
+    const producer = fakeProducer();
+    vi.spyOn(producer, "enqueue").mockRejectedValue(new Error("redis down"));
+    const { pipeline } = setup({ producer });
+
+    await expect(pipeline(validEvent())).rejects.toThrow("redis down");
+  });
+});

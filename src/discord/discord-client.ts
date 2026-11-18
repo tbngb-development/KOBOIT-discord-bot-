@@ -1,4 +1,5 @@
 import { Client, Events, GatewayIntentBits } from "discord.js";
+import type { DiscordEmbed } from "./embed.types";
 import type { Logger } from "../logging/logger";
 
 /**
@@ -9,6 +10,7 @@ export interface DiscordGateway {
   login(): Promise<void>;
   destroy(): Promise<void>;
   isReady(): boolean;
+  sendEmbed(channelId: string, embed: DiscordEmbed): Promise<string>;
 }
 
 export class DiscordJsGateway implements DiscordGateway {
@@ -42,5 +44,15 @@ export class DiscordJsGateway implements DiscordGateway {
 
   isReady(): boolean {
     return this.client.isReady();
+  }
+
+  async sendEmbed(channelId: string, embed: DiscordEmbed): Promise<string> {
+    const channel = await this.client.channels.fetch(channelId);
+    if (!channel || !channel.isTextBased() || !("send" in channel)) {
+      throw new Error(`Channel ${channelId} is not a text channel`);
+    }
+
+    const message = await channel.send({ embeds: [embed] });
+    return message.id;
   }
 }

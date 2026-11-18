@@ -2,11 +2,10 @@ import { z } from "zod";
 import { EventValidationError } from "../errors/app-error";
 
 /**
- * Phase 3 validates only the versioned envelope. Phase 4 replaces the `data`
- * record with a discriminated union of concrete event contracts and adds the
- * sensitive-field deny-list tests.
+ * Generic versioned envelope validation. Concrete per-event contracts live in
+ * `./contracts` and are resolved by `./event-contracts` after this step.
  */
-const envelopeSchema = z.object({
+export const baseEnvelopeSchema = z.object({
   eventId: z.string().min(1),
   eventType: z.string().min(1),
   eventVersion: z.number().int().positive(),
@@ -19,12 +18,12 @@ const envelopeSchema = z.object({
   data: z.record(z.string(), z.unknown()),
 });
 
-export type KooiEventEnvelope = z.infer<typeof envelopeSchema>;
+export type KooiEventEnvelope = z.infer<typeof baseEnvelopeSchema>;
 
 export type EventSink = (event: KooiEventEnvelope) => Promise<void>;
 
 export function validateEventEnvelope(input: unknown): KooiEventEnvelope {
-  const result = envelopeSchema.safeParse(input);
+  const result = baseEnvelopeSchema.safeParse(input);
   if (!result.success) {
     const fields = result.error.issues
       .map((issue) => issue.path.join(".") || "root")
