@@ -1,5 +1,5 @@
 import { EventValidationError } from "../errors/app-error";
-import type { KooiEventEnvelope } from "./event-validator";
+import type { DiscordEventEnvelope } from "./event-validator";
 import {
   BATCH_UPLOADED_EVENT,
   batchUploadedEventSchema,
@@ -32,7 +32,7 @@ function validationMessage(
  * Unregistered event types are reported (not thrown) so the receiver can
  * acknowledge them without blocking the KOOI backend.
  */
-export function resolveKnownEvent(envelope: KooiEventEnvelope): ResolvedEvent {
+export function resolveKnownEvent(envelope: DiscordEventEnvelope): ResolvedEvent {
   if (envelope.eventType === PAYMENT_COMPLETED_EVENT) {
     const result = paymentCompletedEventSchema.safeParse(envelope);
     if (!result.success) {

@@ -1,7 +1,7 @@
 import type { AppConfig } from "../config/env";
 import type { DiscordEmbed } from "../discord/embed.types";
 import { resolveKnownEvent, type KnownEvent } from "../events/event-contracts";
-import type { KooiEventEnvelope } from "../events/event-validator";
+import type { DiscordEventEnvelope } from "../events/event-validator";
 import { assertNoSensitiveData } from "../events/sensitive-data";
 import { composeDashboardUrl, resolveChannelId } from "../events/routing";
 import type { DeliveryProducer } from "../queue/delivery-queue";
@@ -45,7 +45,7 @@ export function createEventDeliveryPipeline({
   producer,
   idempotency,
 }: EventDeliveryPipelineDeps) {
-  return async function deliverEvent(event: KooiEventEnvelope): Promise<void> {
+  return async function deliverEvent(event: DiscordEventEnvelope): Promise<void> {
     assertNoSensitiveData(event.data);
 
     const resolved = resolveKnownEvent(event);

@@ -18,11 +18,11 @@ export const baseEnvelopeSchema = z.object({
   data: z.record(z.string(), z.unknown()),
 });
 
-export type KooiEventEnvelope = z.infer<typeof baseEnvelopeSchema>;
+export type DiscordEventEnvelope = z.infer<typeof baseEnvelopeSchema>;
 
-export type EventSink = (event: KooiEventEnvelope) => Promise<void>;
+export type EventSink = (event: DiscordEventEnvelope) => Promise<void>;
 
-export function validateEventEnvelope(input: unknown): KooiEventEnvelope {
+export function validateEventEnvelope(input: unknown): DiscordEventEnvelope {
   const result = baseEnvelopeSchema.safeParse(input);
   if (!result.success) {
     const fields = result.error.issues
