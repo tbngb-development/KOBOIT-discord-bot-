@@ -19,6 +19,7 @@ describe("loadConfig", () => {
     expect(config.port).toBe(3005);
     expect(config.nodeEnv).toBe("development");
     expect(config.isDev).toBe(true);
+    expect(config.environment).toBe("development");
     expect(config.logLevel).toBe("debug");
     expect(config.serviceName).toBe("kooi-discord-notification-service");
     expect(config.version).toBe("0.1.0");
@@ -49,6 +50,7 @@ describe("loadConfig", () => {
     expect(config.port).toBe(4100);
     expect(config.nodeEnv).toBe("production");
     expect(config.isDev).toBe(false);
+    expect(config.environment).toBe("production");
     expect(config.logLevel).toBe("warn");
     expect(config.webhook.timestampSkewMs).toBe(60_000);
     expect(config.redis.url).toBe("redis://redis.internal:6380/2");
@@ -98,6 +100,22 @@ describe("loadConfig", () => {
   it("rejects a non-numeric dedupe TTL", () => {
     expect(() => loadConfig({ ...validEnv, EVENT_DEDUPE_TTL_MS: "abc" })).toThrow(
       /EVENT_DEDUPE_TTL_MS/,
+    );
+  });
+
+  it("prefers APP_ENV for the environment label", () => {
+    const config = loadConfig({
+      ...validEnv,
+      NODE_ENV: "production",
+      APP_ENV: "local-dev",
+    });
+
+    expect(config.environment).toBe("local-dev");
+  });
+
+  it("rejects an unknown APP_ENV value", () => {
+    expect(() => loadConfig({ ...validEnv, APP_ENV: "qa" })).toThrow(
+      /Invalid APP_ENV/,
     );
   });
 });

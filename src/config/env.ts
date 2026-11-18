@@ -1,4 +1,9 @@
 import dotenv from "dotenv";
+import {
+  ENVIRONMENTS,
+  isKooiEnvironment,
+  type KooiEnvironment,
+} from "../events/environment";
 
 dotenv.config();
 
@@ -6,6 +11,8 @@ export interface AppConfig {
   port: number;
   nodeEnv: string;
   isDev: boolean;
+  /** Deployment label rendered on every Discord embed. */
+  environment: KooiEnvironment;
   logLevel: string;
   serviceName: string;
   version: string;
@@ -66,6 +73,30 @@ function positiveIntEnv(source: EnvSource, key: string, fallback: number): numbe
 }
 
 /**
+ * Resolves the deployment label.
+ *
+ * `APP_ENV` wins when set and must be one of the known values (fail fast on
+ * operator error). Otherwise `NODE_ENV` seeds the label so existing deployments
+ * keep working, defaulting to `development`.
+ */
+function resolveEnvironment(
+  source: EnvSource,
+  nodeEnv: string,
+): KooiEnvironment {
+  const raw = optionalEnv(source, "APP_ENV");
+  if (raw !== undefined) {
+    if (!isKooiEnvironment(raw)) {
+      throw new Error(
+        `Invalid APP_ENV: expected one of ${ENVIRONMENTS.join(", ")}`,
+      );
+    }
+    return raw;
+  }
+
+  return isKooiEnvironment(nodeEnv) ? nodeEnv : "development";
+}
+
+/**
  * Loads and validates all runtime configuration.
  * Kept as a pure function of `source` so it can be tested without mutating
  * process.env, while defaulting to the real process environment at startup.
@@ -78,6 +109,7 @@ export function loadConfig(source: EnvSource = process.env): AppConfig {
     port: positiveIntEnv(source, "PORT", 3005),
     nodeEnv,
     isDev,
+    environment: resolveEnvironment(source, nodeEnv),
     logLevel: optionalEnv(source, "LOG_LEVEL") ?? (isDev ? "debug" : "info"),
     serviceName: SERVICE_NAME,
     version: VERSION,

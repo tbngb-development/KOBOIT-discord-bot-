@@ -25,7 +25,7 @@ describe("buildBatchUploadedEmbed", () => {
     expect(fields["Tenant"]).toContain("Acme Motors");
     expect(fields["Tenant"]).toContain("tenant-1");
     expect(fields["Campaign"]).toContain("Winter Sale 2026");
-    expect(fields["Batch ID"]).toBe("batch-1");
+    expect(fields["Batch ID"]).toBe("`batch-1`");
     expect(fields["Status"]).toBe("PROCESSING");
   });
 

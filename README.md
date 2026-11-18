@@ -22,6 +22,7 @@ truth for all business data and lifecycle state.
 | Sensitive-data deny-list **before** Zod | Runs on raw `data`, so smuggled unknown keys (phone, transcript, recording, secrets, CSV, raw URLs, Cloudinary URLs) are caught even though Zod would strip them. |
 | Supported events only; unknown acknowledged | `payment.completed`, `batch.uploaded`, `batch.completed`, `batch.failed`, and `wallet.low_balance` are registered; other event types are logged and skipped (no enqueue). |
 | Money displayed from integer paisa | `49900` paise → `₹499.00`. Currency-aware formatting in the template. |
+| Environment label from the envelope, service fallback | The backend stamps `environment` on every event; the service falls back to `APP_ENV` when it is missing (legacy outbox rows), and normalizes unknown labels instead of rejecting them so a bad row cannot poison the relay. |
 | Least privilege: `GatewayIntentBits.Guilds` only | No privileged intents; no message/member reading. Bot permissions: View Channels + Send Messages + Embed Links + Mention Roles (`150528`). |
 | No delivery persistence | Status lives in structured Winston logs. After final retry failure a system-channel embed is posted. |
 
@@ -41,7 +42,8 @@ truth for all business data and lifecycle state.
 3. In-memory dedupe (`eventId`, TTL)
 4. Channel routing
 5. Embed rendering (allow-listed fields only)
-6. Enqueue to BullMQ
+6. Environment footer badge (`KOOI internal notification • STAGING`)
+7. Enqueue to BullMQ
 
 Retry/backoff and the final-failure system alert are owned by the worker.
 
@@ -78,7 +80,7 @@ discord-notification-service/
 │   │   └── idempotency.ts
 │   ├── templates/                    # five allow-listed embed templates
 │   └── types/express.d.ts            # Request.rawBody augmentation
-├── tests/                            # Vitest + supertest (22 files, 157 tests)
+├── tests/                            # Vitest + supertest (24 files, 175 tests)
 ├── .env.example
 ├── vitest.config.mts
 └── tsconfig.json
@@ -127,6 +129,7 @@ await fetch("http://localhost:3005/api/v1/events", {
   "occurredAt": "2026-11-17T10:00:00.000Z",
   "tenantId": "tenant-1",
   "source": "kooi-backend",
+  "environment": "staging",
   "data": {
     "tenantName": "Acme Motors",
     "tenantId": "tenant-1",
@@ -144,6 +147,12 @@ await fetch("http://localhost:3005/api/v1/events", {
 
 `purpose` ∈ `ONBOARDING | WALLET_TOPUP`. `dashboardPath` must start with `/`
 and is composed with `FRONTEND_URL` (e.g. `http://localhost:3001/billing`).
+
+`environment` is optional and limited to `local-dev | development | staging |
+production`. Every embed footer is suffixed with the label, e.g.
+`KOOI internal notification • STAGING`. When the field is absent or unknown,
+the service uses its own `APP_ENV` (then `NODE_ENV`, defaulting to
+`development`). The delivery-failure alert is labelled the same way.
 
 ### Registered events
 
@@ -181,6 +190,7 @@ the **Mention @everyone, @here and All Roles** permission bit for pings to work.
    - `DISCORD_BOT_TOKEN` and `KOOI_WEBHOOK_SECRET` are secrets — never commit or paste them.
    - Generate the shared secret with `openssl rand -hex 32`. The **same** value is added to the KOOI backend as `DISCORD_WEBHOOK_SECRET`.
    - `REDIS_URL` must point at a reachable Redis instance (transport only).
+   - Set `APP_ENV` to `local-dev` on a developer machine, `staging` or `production` on deployed hosts. It labels every embed footer.
 3. The bot must already be invited to guild `1548304381080772660` with View Channels + Send Messages + Embed Links + Mention Roles (permissions integer `150528`). Fill `DISCORD_ROLE_ADMIN` and `DISCORD_ROLE_DEVELOPER` to enable pings.
 4. Start a Redis instance reachable at `REDIS_URL` (job transport only — no
    delivery-status keys are written).
@@ -218,6 +228,9 @@ DISCORD_NOTIFICATION_TIMEOUT_MS=3000
 DISCORD_OUTBOX_ENABLED=true
 DISCORD_OUTBOX_POLL_MS=5000
 DISCORD_OUTBOX_BATCH_SIZE=50
+# Deployment label stamped on every event: local-dev | development | staging | production
+# Falls back to NODE_ENV when unset, then "development".
+APP_ENV=local-dev
 ```
 
 Publishing is a no-op unless `DISCORD_NOTIFICATIONS_ENABLED=true` **and** the
@@ -238,7 +251,7 @@ URL is sent.
 ## Testing instructions
 
 ```bash
-npm test       # 157 tests across 22 files, all should pass
+npm test       # 175 tests across 24 files, all should pass
 npm run build  # TypeScript compile check
 ```
 
@@ -264,6 +277,10 @@ What the suite proves:
   on final-failure alerts are covered.
 - **Templates:** all five embeds use allow-listed fields, `₹499.00` formatting,
   and no sensitive strings.
+- **Environment labels:** `APP_ENV` parsing and fallbacks; the footer badge is
+  appended once and never duplicated; the pipeline stamps the event's label and
+  falls back to the service environment for unknown or missing values; the
+  delivery-failure alert carries the label too.
 - **Queue:** processor sends to the routed channel and logs the message ID;
   failures propagate for retry; final-attempt system alerts are posted and
   alert failures are swallowed; bounded exponential backoff is configured for

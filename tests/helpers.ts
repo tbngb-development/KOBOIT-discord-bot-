@@ -18,6 +18,7 @@ export function makeConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     port: 3005,
     nodeEnv: "test",
     isDev: false,
+    environment: "development",
     logLevel: "silent",
     serviceName: "kooi-discord-notification-service",
     version: "0.1.0",

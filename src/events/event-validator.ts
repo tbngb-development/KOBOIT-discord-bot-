@@ -15,6 +15,11 @@ export const baseEnvelopeSchema = z.object({
   tenantId: z.string().min(1),
   actorId: z.string().min(1).optional(),
   source: z.string().min(1),
+  /**
+   * Declared as a plain optional string so unknown labels fall back to the
+   * service environment at render time rather than rejecting the event.
+   */
+  environment: z.string().min(1).optional(),
   data: z.record(z.string(), z.unknown()),
 });
 

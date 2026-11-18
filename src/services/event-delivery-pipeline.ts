@@ -1,5 +1,7 @@
 import type { AppConfig } from "../config/env";
 import type { DiscordEmbed } from "../discord/embed.types";
+import { applyEnvironmentBadge } from "../discord/embed-environment";
+import { normalizeEnvironment } from "../events/environment";
 import { resolveKnownEvent, type KnownEvent } from "../events/event-contracts";
 import type { DiscordEventEnvelope } from "../events/event-validator";
 import { assertNoSensitiveData } from "../events/sensitive-data";
@@ -85,9 +87,16 @@ export function createEventDeliveryPipeline({
     }
 
     const typed = resolved.event;
-    const embed = renderEmbed(
-      typed,
-      composeDashboardUrl(config.frontendUrl, typed.data.dashboardPath),
+    const environment = normalizeEnvironment(
+      event.environment,
+      config.environment,
+    );
+    const embed = applyEnvironmentBadge(
+      renderEmbed(
+        typed,
+        composeDashboardUrl(config.frontendUrl, typed.data.dashboardPath),
+      ),
+      environment,
     );
 
     await producer.enqueue({
@@ -96,6 +105,7 @@ export function createEventDeliveryPipeline({
       channelId,
       embed,
       mentionRoles: resolveMentionRoles(config, event.eventType),
+      environment,
     });
   };
 }

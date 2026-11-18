@@ -2,6 +2,8 @@ import { Queue, Worker } from "bullmq";
 import type { AppConfig } from "../config/env";
 import type { DiscordEmbed } from "../discord/embed.types";
 import type { DiscordGateway } from "../discord/discord-client";
+import { applyEnvironmentBadge } from "../discord/embed-environment";
+import { normalizeEnvironment, type KooiEnvironment } from "../events/environment";
 import { resolveMentionRoles } from "../events/routing";
 import type { Logger } from "../logging/logger";
 
@@ -15,6 +17,8 @@ export interface DeliveryJobData {
   channelId: string;
   embed: DiscordEmbed;
   mentionRoles: string[];
+  /** Optional so jobs queued before this field existed still deliver. */
+  environment?: KooiEnvironment;
 }
 
 export type DeliveryProcessor = (
@@ -99,19 +103,22 @@ export function createFailedJobHandler({
       error: error.message,
     });
 
-    const alert: DiscordEmbed = {
-      title: "🚨 Notification Delivery failed",
-      color: 0xe74c3c,
-      timestamp: new Date().toISOString(),
-      fields: [
-        { name: "Event ID", value: data.eventId },
-        { name: "Event type", value: data.eventType },
-        { name: "Channel", value: data.channelId },
-        { name: "Attempts", value: String(attemptsMade) },
-        { name: "Error", value: error.message },
-      ],
-      footer: { text: "KOOI internal alert" },
-    };
+    const alert: DiscordEmbed = applyEnvironmentBadge(
+      {
+        title: "🚨 Notification Delivery failed",
+        color: 0xe74c3c,
+        timestamp: new Date().toISOString(),
+        fields: [
+          { name: "Event ID", value: data.eventId },
+          { name: "Event type", value: data.eventType },
+          { name: "Channel", value: data.channelId },
+          { name: "Attempts", value: String(attemptsMade) },
+          { name: "Error", value: error.message },
+        ],
+        footer: { text: "KOOI internal alert" },
+      },
+      normalizeEnvironment(data.environment, config.environment),
+    );
 
     try {
       await gateway.sendEmbed(

@@ -12,6 +12,21 @@ describe("validateEventEnvelope", () => {
     expect(parsed.eventVersion).toBe(1);
     expect(parsed.tenantId).toBe("tenant-1");
     expect(parsed.data).toEqual(event.data);
+    expect(parsed.environment).toBeUndefined();
+  });
+
+  it("preserves an optional environment label", () => {
+    const parsed = validateEventEnvelope(
+      validEvent({ environment: "staging" }),
+    );
+
+    expect(parsed.environment).toBe("staging");
+  });
+
+  it("accepts an unknown environment label so render can fall back", () => {
+    const parsed = validateEventEnvelope(validEvent({ environment: "qa" }));
+
+    expect(parsed.environment).toBe("qa");
   });
 
   it.each([

@@ -131,6 +131,40 @@ describe("event delivery pipeline", () => {
     expect(enqueue.mock.calls[0][0].mentionRoles).toEqual([]);
   });
 
+  it("labels the embed with the environment carried by the event", async () => {
+    const { pipeline, enqueue } = setup();
+
+    await pipeline(validEvent({ environment: "staging" }));
+
+    const job = enqueue.mock.calls[0][0];
+    expect(job.environment).toBe("staging");
+    expect(job.embed.footer?.text).toContain("• STAGING");
+  });
+
+  it("falls back to the service environment when the event omits it", async () => {
+    const { pipeline, enqueue } = setup({
+      config: makeConfig({ environment: "production" }),
+    });
+
+    await pipeline(validEvent());
+
+    const job = enqueue.mock.calls[0][0];
+    expect(job.environment).toBe("production");
+    expect(job.embed.footer?.text).toContain("• PRODUCTION");
+  });
+
+  it("falls back to the service environment for an unknown label", async () => {
+    const { pipeline, enqueue } = setup({
+      config: makeConfig({ environment: "local-dev" }),
+    });
+
+    await pipeline(validEvent({ environment: "qa" }));
+
+    const job = enqueue.mock.calls[0][0];
+    expect(job.environment).toBe("local-dev");
+    expect(job.embed.footer?.text).toContain("• LOCAL-DEV");
+  });
+
   it("skips enqueue for a duplicate event id", async () => {
     const { pipeline, enqueue } = setup({
       guard: { isDuplicate: () => true },

@@ -26,7 +26,7 @@ describe("buildPaymentCompletedEmbed", () => {
     expect(fields["Tenant"]).toContain("tenant-1");
     expect(fields["Amount"]).toContain("₹499.00");
     expect(fields["Purpose"]).toBe("WALLET_TOPUP");
-    expect(fields["Recharge ID"]).toBe("recharge-1");
+    expect(fields["Recharge ID"]).toBe("`recharge-1`");
     expect(fields["Payment method"]).toBe("upi");
   });
 

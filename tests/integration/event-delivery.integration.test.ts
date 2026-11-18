@@ -105,7 +105,21 @@ describe("HTTP to delivery queue integration", () => {
     expect(job.channelId).toBe(channel);
     expect(job.embed.title).toContain(title);
     expect(job.embed.url).toBe(url);
+    expect(job.embed.footer?.text).toContain("• DEVELOPMENT");
     expect(JSON.stringify(job.embed)).not.toMatch(/9876543210|rawFileUrl/i);
+  });
+
+  it("labels the queued embed with the environment sent by the backend", async () => {
+    const event = validEvent({ environment: "staging" });
+
+    const response = await signedRequest(app, event);
+
+    expect(response.status).toBe(202);
+    const job = enqueue.mock.calls[0][0] as DeliveryJobData;
+    expect(job.environment).toBe("staging");
+    expect(job.embed.footer?.text).toBe(
+      "KOOI internal notification • STAGING",
+    );
   });
 
   it("acknowledges a duplicate event id without a second queue job", async () => {

@@ -101,6 +101,31 @@ describe("createFailedJobHandler", () => {
     expect(fields["Event ID"]).toBe(job.eventId);
     expect(fields["Channel"]).toBe(job.channelId);
     expect(fields["Attempts"]).toBe(String(MAX_DELIVERY_ATTEMPTS));
+    expect((alert as { footer?: { text: string } }).footer?.text).toContain(
+      "• DEVELOPMENT",
+    );
+  });
+
+  it("labels the failure alert with the failed job's environment", async () => {
+    const sendEmbed = vi.fn().mockResolvedValue("alert-msg");
+    const handler = createFailedJobHandler({
+      gateway: fakeGateway(true, sendEmbed),
+      logger: silentLogger,
+      config: alertConfig,
+      maxAttempts: MAX_DELIVERY_ATTEMPTS,
+    });
+
+    await handler(
+      { ...job, environment: "staging" },
+      MAX_DELIVERY_ATTEMPTS,
+      new Error("rate limited"),
+    );
+
+    const [, alert] = sendEmbed.mock.calls[0] as [
+      string,
+      { footer?: { text: string } },
+    ];
+    expect(alert.footer?.text).toContain("• STAGING");
   });
 
   it("swallows alerting failures so the worker stays alive", async () => {
