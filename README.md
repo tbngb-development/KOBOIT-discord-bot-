@@ -180,7 +180,7 @@ because they use a fake producer and never construct a real queue).
 ### Phase 5 — backend publisher wiring
 
 The KOOI backend emits `payment.completed` from `CompletePaymentUseCase` via
-`HttpKooiEventPublisher`. Add these to the **backend** `.env`:
+`HttpDiscordEventsPublisher`. Add these to the **backend** `.env`:
 
 ```bash
 DISCORD_NOTIFICATIONS_ENABLED=true
