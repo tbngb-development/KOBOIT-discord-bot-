@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { composeDashboardUrl, resolveChannelId } from "../../src/events/routing";
+import {
+  composeDashboardUrl,
+  resolveChannelId,
+  resolveMentionRoles,
+} from "../../src/events/routing";
 import { makeConfig } from "../helpers";
 
 describe("resolveChannelId", () => {
@@ -23,6 +27,49 @@ describe("resolveChannelId", () => {
 
   it("returns undefined for an unknown event type", () => {
     expect(resolveChannelId(config, "something.new")).toBeUndefined();
+  });
+});
+
+describe("resolveMentionRoles", () => {
+  const config = makeConfig({
+    discord: {
+      ...makeConfig().discord,
+      roles: { admin: "admin-role", developer: "developer-role" },
+    },
+  });
+
+  it.each([
+    ["payment.completed", ["admin-role"]],
+    ["payment.failed", ["admin-role"]],
+    ["wallet.low_balance", ["admin-role"]],
+    ["batch.uploaded", ["developer-role"]],
+    ["batch.completed", ["developer-role"]],
+    ["batch.failed", ["developer-role"]],
+    ["campaign.created", ["developer-role"]],
+    ["system.notification_delivery_failed", ["admin-role", "developer-role"]],
+  ])("maps %s to %j", (eventType, expected) => {
+    expect(resolveMentionRoles(config, eventType)).toEqual(expected);
+  });
+
+  it("returns no roles for an unknown event type", () => {
+    expect(resolveMentionRoles(config, "something.new")).toEqual([]);
+  });
+
+  it("omits roles that are not configured", () => {
+    expect(resolveMentionRoles(makeConfig(), "payment.completed")).toEqual([]);
+  });
+
+  it("de-duplicates when both roles share an id", () => {
+    const duplicate = makeConfig({
+      discord: {
+        ...makeConfig().discord,
+        roles: { admin: "shared-role", developer: "shared-role" },
+      },
+    });
+
+    expect(
+      resolveMentionRoles(duplicate, "system.notification_delivery_failed"),
+    ).toEqual(["shared-role"]);
   });
 });
 

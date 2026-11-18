@@ -12,10 +12,10 @@ export function buildBatchUploadedEmbed(
 ): DiscordEmbed {
   const { data } = event;
   const fields: DiscordEmbedField[] = [
-    { name: "Tenant", value: `${data.tenantName} (${data.tenantId})` },
-    { name: "Campaign", value: `${data.campaignName} (${data.campaignId})` },
+    { name: "Tenant", value: `${data.tenantName} (\`${data.tenantId}\`)` },
+    { name: "Campaign", value: `${data.campaignName} (\`${data.campaignId}\`)` },
     { name: "Batch", value: data.batchName },
-    { name: "Batch ID", value: data.batchId },
+    { name: "Batch ID", value: `\`${data.batchId}\`` },
     { name: "Status", value: data.status },
     { name: "Provider", value: data.provider },
   ];

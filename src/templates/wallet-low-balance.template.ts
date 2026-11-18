@@ -12,7 +12,7 @@ export function buildWalletLowBalanceEmbed(
 ): DiscordEmbed {
   const { data } = event;
   const fields: DiscordEmbedField[] = [
-    { name: "Tenant", value: `${data.tenantName} (${data.tenantId})` },
+    { name: "Tenant", value: `${data.tenantName} (\`${data.tenantId}\`)` },
     { name: "Available balance", value: formatPaisa(data.balancePaisa) },
     { name: "Active plan threshold", value: formatPaisa(data.thresholdPaisa) },
   ];

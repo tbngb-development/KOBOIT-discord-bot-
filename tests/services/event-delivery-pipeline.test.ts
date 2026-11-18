@@ -13,9 +13,17 @@ import {
   validWalletLowBalanceEvent,
 } from "../helpers";
 
+const roleConfig = makeConfig({
+  discord: {
+    ...makeConfig().discord,
+    roles: { admin: "admin-role", developer: "developer-role" },
+  },
+});
+
 function setup(overrides: {
   producer?: DeliveryProducer;
   guard?: IdempotencyGuard;
+  config?: ReturnType<typeof makeConfig>;
 } = {}) {
   const enqueue = vi.fn().mockResolvedValue(undefined);
   const producer: DeliveryProducer = overrides.producer ?? {
@@ -27,7 +35,7 @@ function setup(overrides: {
   };
 
   const pipeline = createEventDeliveryPipeline({
-    config: makeConfig(),
+    config: overrides.config ?? roleConfig,
     logger: silentLogger,
     producer,
     idempotency: guard,
@@ -48,6 +56,7 @@ describe("event delivery pipeline", () => {
     expect(job.eventId).toBe(event.eventId);
     expect(job.eventType).toBe("payment.completed");
     expect(job.channelId).toBe("payments-channel");
+    expect(job.mentionRoles).toEqual(["admin-role"]);
     expect(job.embed.title).toContain("Payment");
     expect(job.embed.url).toBe("http://localhost:3001/billing");
   });
@@ -63,6 +72,7 @@ describe("event delivery pipeline", () => {
     expect(job.eventId).toBe(event.eventId);
     expect(job.eventType).toBe("batch.uploaded");
     expect(job.channelId).toBe("batches-channel");
+    expect(job.mentionRoles).toEqual(["developer-role"]);
     expect(job.embed.title).toContain("Batch");
     expect(job.embed.url).toBe(
       "http://localhost:3001/campaigns/camp-1/batches",
@@ -75,24 +85,28 @@ describe("event delivery pipeline", () => {
       validBatchCompletedEvent,
       "batches-channel",
       "http://localhost:3001/campaigns/camp-1/batches",
+      ["developer-role"],
     ],
     [
       "batch.failed",
       validBatchFailedEvent,
       "batches-channel",
       "http://localhost:3001/campaigns/camp-1/batches",
+      ["developer-role"],
     ],
     [
       "wallet.low_balance",
       validWalletLowBalanceEvent,
       "payments-channel",
       "http://localhost:3001/billing",
+      ["admin-role"],
     ],
   ])("routes %s to its channel with a rendered embed", async (
     _label,
     buildEvent,
     channelId,
     dashboardUrl,
+    mentionRoles,
   ) => {
     const { pipeline, enqueue } = setup();
     const event = buildEvent();
@@ -103,8 +117,18 @@ describe("event delivery pipeline", () => {
     const job = enqueue.mock.calls[0][0];
     expect(job.eventType).toBe(event.eventType);
     expect(job.channelId).toBe(channelId);
+    expect(job.mentionRoles).toEqual(mentionRoles);
     expect(job.embed.title).toEqual(expect.any(String));
     expect(job.embed.url).toBe(dashboardUrl);
+  });
+
+  it("enqueues without role pings when no roles are configured", async () => {
+    const { pipeline, enqueue } = setup({ config: makeConfig() });
+
+    await pipeline(validEvent());
+
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    expect(enqueue.mock.calls[0][0].mentionRoles).toEqual([]);
   });
 
   it("skips enqueue for a duplicate event id", async () => {

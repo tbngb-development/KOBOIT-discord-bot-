@@ -18,10 +18,10 @@ export function buildPaymentCompletedEmbed(
 ): DiscordEmbed {
   const { data } = event;
   const fields: DiscordEmbedField[] = [
-    { name: "Tenant", value: `${data.tenantName} (${data.tenantId})` },
+    { name: "Tenant", value: `${data.tenantName} (\`${data.tenantId}\`)` },
     { name: "Amount", value: formatMoney(data.amountPaisa, data.currency) },
     { name: "Purpose", value: data.purpose },
-    { name: "Recharge ID", value: data.rechargeId },
+    { name: "Recharge ID", value: `\`${data.rechargeId}\`` },
   ];
 
   if (data.razorpayPaymentId) {

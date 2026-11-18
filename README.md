@@ -22,7 +22,7 @@ truth for all business data and lifecycle state.
 | Sensitive-data deny-list **before** Zod | Runs on raw `data`, so smuggled unknown keys (phone, transcript, recording, secrets, CSV, raw URLs, Cloudinary URLs) are caught even though Zod would strip them. |
 | Supported events only; unknown acknowledged | `payment.completed`, `batch.uploaded`, `batch.completed`, `batch.failed`, and `wallet.low_balance` are registered; other event types are logged and skipped (no enqueue). |
 | Money displayed from integer paisa | `49900` paise → `₹499.00`. Currency-aware formatting in the template. |
-| Least privilege: `GatewayIntentBits.Guilds` only | No privileged intents; no message/member reading. Bot permissions: View Channels + Send Messages + Embed Links (`19456`). |
+| Least privilege: `GatewayIntentBits.Guilds` only | No privileged intents; no message/member reading. Bot permissions: View Channels + Send Messages + Embed Links + Mention Roles (`150528`). |
 | No delivery persistence | Status lives in structured Winston logs. After final retry failure a system-channel embed is posted. |
 
 ### Event routing
@@ -78,7 +78,7 @@ discord-notification-service/
 │   │   └── idempotency.ts
 │   ├── templates/                    # five allow-listed embed templates
 │   └── types/express.d.ts            # Request.rawBody augmentation
-├── tests/                            # Vitest + supertest (21 files, 143 tests)
+├── tests/                            # Vitest + supertest (22 files, 157 tests)
 ├── .env.example
 ├── vitest.config.mts
 └── tsconfig.json
@@ -155,6 +155,23 @@ and is composed with `FRONTEND_URL` (e.g. `http://localhost:3001/billing`).
 | `batch.failed` | batches | Processing failed; user-friendly reason only |
 | `wallet.low_balance` | payments | Active-plan threshold crossing; re-arms after recovery |
 
+### Role pings
+
+A real ping is sent as `<@&roleId>` in the message content, with
+`allowedMentions.parse: []` and `roles` restricted to the configured IDs. This
+prevents `@everyone`, `@here`, or unlisted roles from being pinged by text inside
+an embed. Embed-only mentions are deliberately avoided because they do not
+notify Discord users.
+
+| Event prefix | Role ping |
+|---|---|
+| `payment.*`, `wallet.*` | `DISCORD_ROLE_ADMIN` |
+| `batch.*`, `campaign.*` | `DISCORD_ROLE_DEVELOPER` |
+| `system.*` (including final delivery failure alerts) | both roles |
+
+An unset role ID simply skips that ping; delivery still succeeds. The bot needs
+the **Mention @everyone, @here and All Roles** permission bit for pings to work.
+
 ---
 
 ## Local setup
@@ -164,7 +181,7 @@ and is composed with `FRONTEND_URL` (e.g. `http://localhost:3001/billing`).
    - `DISCORD_BOT_TOKEN` and `KOOI_WEBHOOK_SECRET` are secrets — never commit or paste them.
    - Generate the shared secret with `openssl rand -hex 32`. The **same** value is added to the KOOI backend as `DISCORD_WEBHOOK_SECRET`.
    - `REDIS_URL` must point at a reachable Redis instance (transport only).
-3. The bot must already be invited to guild `1548304381080772660` with View Channels + Send Messages + Embed Links.
+3. The bot must already be invited to guild `1548304381080772660` with View Channels + Send Messages + Embed Links + Mention Roles (permissions integer `150528`). Fill `DISCORD_ROLE_ADMIN` and `DISCORD_ROLE_DEVELOPER` to enable pings.
 4. Start a Redis instance reachable at `REDIS_URL` (job transport only — no
    delivery-status keys are written).
 5. `npm run dev`
@@ -221,7 +238,7 @@ URL is sent.
 ## Testing instructions
 
 ```bash
-npm test       # 143 tests across 21 files, all should pass
+npm test       # 157 tests across 22 files, all should pass
 npm run build  # TypeScript compile check
 ```
 
@@ -242,6 +259,9 @@ What the suite proves:
 - **Dedupe:** only repeated IDs are skipped; entries expire after the TTL.
 - **Routing:** all `payment.*`/`wallet.*`, `campaign.*`, `batch.*`, and
   `system.*` prefixes map to configured channels; dashboard URLs join correctly.
+- **Role pings:** domain-based role resolution, exact `<@&roleId>` content,
+  `allowedMentions` restricted to those roles, no-role fallback, and both roles
+  on final-failure alerts are covered.
 - **Templates:** all five embeds use allow-listed fields, `₹499.00` formatting,
   and no sensitive strings.
 - **Queue:** processor sends to the routed channel and logs the message ID;

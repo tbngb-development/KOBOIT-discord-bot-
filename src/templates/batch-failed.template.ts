@@ -8,10 +8,10 @@ export function buildBatchFailedEmbed(
 ): DiscordEmbed {
   const { data } = event;
   const fields: DiscordEmbedField[] = [
-    { name: "Tenant", value: `${data.tenantName} (${data.tenantId})` },
-    { name: "Campaign", value: `${data.campaignName} (${data.campaignId})` },
+    { name: "Tenant", value: `${data.tenantName} (\`${data.tenantId}\`)` },
+    { name: "Campaign", value: `${data.campaignName} (\`${data.campaignId}\`)` },
     { name: "Batch", value: data.batchName },
-    { name: "Batch ID", value: data.batchId },
+    { name: "Batch ID", value: `\`${data.batchId}\`` },
     { name: "Provider", value: data.provider },
     { name: "Reason", value: data.failureReason },
   ];

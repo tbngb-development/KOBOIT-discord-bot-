@@ -19,6 +19,34 @@ export function resolveChannelId(
   return undefined;
 }
 
+/** Maps an event type to the configured roles that should receive a real ping. */
+export function resolveMentionRoles(
+  config: AppConfig,
+  eventType: string,
+): string[] {
+  const { admin, developer } = config.discord.roles;
+  let candidates: Array<string | undefined> = [];
+
+  if (eventType.startsWith("payment.") || eventType.startsWith("wallet.")) {
+    candidates = [admin];
+  } else if (
+    eventType.startsWith("batch.") ||
+    eventType.startsWith("campaign.")
+  ) {
+    candidates = [developer];
+  } else if (eventType.startsWith("system.")) {
+    candidates = [admin, developer];
+  }
+
+  return [
+    ...new Set(
+      candidates
+        .filter((id): id is string => Boolean(id?.trim()))
+        .map((id) => id.trim()),
+    ),
+  ];
+}
+
 /** KOOI sends relative paths; Discord-specific base URL is service config. */
 export function composeDashboardUrl(frontendUrl: string, dashboardPath: string): string {
   return new URL(dashboardPath, frontendUrl).toString();

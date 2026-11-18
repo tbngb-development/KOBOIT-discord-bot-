@@ -10,7 +10,11 @@ export interface DiscordGateway {
   login(): Promise<void>;
   destroy(): Promise<void>;
   isReady(): boolean;
-  sendEmbed(channelId: string, embed: DiscordEmbed): Promise<string>;
+  sendEmbed(
+    channelId: string,
+    embed: DiscordEmbed,
+    mentionRoles?: string[],
+  ): Promise<string>;
 }
 
 export class DiscordJsGateway implements DiscordGateway {
@@ -46,13 +50,32 @@ export class DiscordJsGateway implements DiscordGateway {
     return this.client.isReady();
   }
 
-  async sendEmbed(channelId: string, embed: DiscordEmbed): Promise<string> {
+  async sendEmbed(
+    channelId: string,
+    embed: DiscordEmbed,
+    mentionRoles: string[] = [],
+  ): Promise<string> {
     const channel = await this.client.channels.fetch(channelId);
     if (!channel || !channel.isTextBased() || !("send" in channel)) {
       throw new Error(`Channel ${channelId} is not a text channel`);
     }
 
-    const message = await channel.send({ embeds: [embed] });
+    const content =
+      mentionRoles.length > 0
+        ? mentionRoles.map((roleId) => `<@&${roleId}>`).join(" ")
+        : undefined;
+
+    const message = await channel.send({
+      ...(content ? { content } : {}),
+      embeds: [embed],
+      // parse: [] blocks @everyone/@here and any unlisted role mentioned in
+      // embed text; only the explicit role IDs above can produce a ping.
+      allowedMentions: {
+        parse: [],
+        roles: mentionRoles,
+        repliedUser: false,
+      },
+    });
     return message.id;
   }
 }

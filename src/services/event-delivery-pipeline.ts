@@ -3,7 +3,11 @@ import type { DiscordEmbed } from "../discord/embed.types";
 import { resolveKnownEvent, type KnownEvent } from "../events/event-contracts";
 import type { DiscordEventEnvelope } from "../events/event-validator";
 import { assertNoSensitiveData } from "../events/sensitive-data";
-import { composeDashboardUrl, resolveChannelId } from "../events/routing";
+import {
+  composeDashboardUrl,
+  resolveChannelId,
+  resolveMentionRoles,
+} from "../events/routing";
 import type { DeliveryProducer } from "../queue/delivery-queue";
 import type { Logger } from "../logging/logger";
 import { buildBatchCompletedEmbed } from "../templates/batch-completed.template";
@@ -91,6 +95,7 @@ export function createEventDeliveryPipeline({
       eventType: event.eventType,
       channelId,
       embed,
+      mentionRoles: resolveMentionRoles(config, event.eventType),
     });
   };
 }

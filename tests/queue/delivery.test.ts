@@ -13,7 +13,15 @@ const job: DeliveryJobData = {
   eventType: "payment.completed",
   channelId: "payments-channel",
   embed: { title: "💰 Payment received", color: 0x2ecc71 },
+  mentionRoles: ["admin-role"],
 };
+
+const alertConfig = makeConfig({
+  discord: {
+    ...makeConfig().discord,
+    roles: { admin: "admin-role", developer: "developer-role" },
+  },
+});
 
 describe("createDeliveryProcessor", () => {
   it("sends the embed to the routed channel and logs the message id", async () => {
@@ -26,7 +34,11 @@ describe("createDeliveryProcessor", () => {
 
     await processJob(job, 2);
 
-    expect(sendEmbed).toHaveBeenCalledWith(job.channelId, job.embed);
+    expect(sendEmbed).toHaveBeenCalledWith(
+      job.channelId,
+      job.embed,
+      job.mentionRoles,
+    );
     expect(info).toHaveBeenCalledWith(
       "notification delivered",
       expect.objectContaining({
@@ -65,20 +77,25 @@ describe("createFailedJobHandler", () => {
     expect(sendEmbed).not.toHaveBeenCalled();
   });
 
-  it("posts a system alert after the final attempt", async () => {
+  it("posts a system alert that pings both roles after the final attempt", async () => {
     const sendEmbed = vi.fn().mockResolvedValue("alert-msg");
     const handler = createFailedJobHandler({
       gateway: fakeGateway(true, sendEmbed),
       logger: silentLogger,
-      config: makeConfig(),
+      config: alertConfig,
       maxAttempts: MAX_DELIVERY_ATTEMPTS,
     });
 
     await handler(job, MAX_DELIVERY_ATTEMPTS, new Error("rate limited"));
 
     expect(sendEmbed).toHaveBeenCalledTimes(1);
-    const [channelId, alert] = sendEmbed.mock.calls[0] as [string, { title: string; fields: { name: string; value: string }[] }];
+    const [channelId, alert, mentionRoles] = sendEmbed.mock.calls[0] as [
+      string,
+      { title: string; fields: { name: string; value: string }[] },
+      string[],
+    ];
     expect(channelId).toBe("system-channel");
+    expect(mentionRoles).toEqual(["admin-role", "developer-role"]);
     expect(alert.title).toContain("Delivery failed");
     const fields = Object.fromEntries(alert.fields.map((field) => [field.name, field.value]));
     expect(fields["Event ID"]).toBe(job.eventId);

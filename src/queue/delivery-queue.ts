@@ -2,6 +2,7 @@ import { Queue, Worker } from "bullmq";
 import type { AppConfig } from "../config/env";
 import type { DiscordEmbed } from "../discord/embed.types";
 import type { DiscordGateway } from "../discord/discord-client";
+import { resolveMentionRoles } from "../events/routing";
 import type { Logger } from "../logging/logger";
 
 /** Redis is job transport ONLY — no delivery-status keys, no result records. */
@@ -13,6 +14,7 @@ export interface DeliveryJobData {
   eventType: string;
   channelId: string;
   embed: DiscordEmbed;
+  mentionRoles: string[];
 }
 
 export type DeliveryProcessor = (
@@ -54,7 +56,11 @@ export function createDeliveryProcessor({
 }): DeliveryProcessor {
   return async (data, attempt) => {
     // Throwing here lets BullMQ own retries — no manual status writing.
-    const messageId = await gateway.sendEmbed(data.channelId, data.embed);
+    const messageId = await gateway.sendEmbed(
+      data.channelId,
+      data.embed,
+      data.mentionRoles,
+    );
     logger.info("notification delivered", {
       eventId: data.eventId,
       eventType: data.eventType,
@@ -108,7 +114,11 @@ export function createFailedJobHandler({
     };
 
     try {
-      await gateway.sendEmbed(config.discord.channels.system, alert);
+      await gateway.sendEmbed(
+        config.discord.channels.system,
+        alert,
+        resolveMentionRoles(config, "system.notification_delivery_failed"),
+      );
     } catch (alertError) {
       // Alerting must never crash the worker.
       logger.error("failed to post delivery failure alert", {

@@ -25,6 +25,7 @@ const job: DeliveryJobData = {
   eventType: "payment.completed",
   channelId: "payments-channel",
   embed: { title: "💰 Payment received" },
+  mentionRoles: ["admin-role"],
 };
 
 describe("createBullDeliveryProducer", () => {
