@@ -7,6 +7,23 @@ describe("assertNoSensitiveData", () => {
     expect(() => assertNoSensitiveData(validEvent().data)).not.toThrow();
   });
 
+  it("accepts UUID identifiers with digit sequences", () => {
+    const data = {
+      ...validEvent().data,
+      batchId: "7f7975c6-f4a7-4a0d-9897-886428186110",
+      campaignId: "a162c0d8-66cb-4589-af36-2f0dcf1af949",
+    };
+    expect(() => assertNoSensitiveData(data)).not.toThrow();
+  });
+
+  it("does not flag strings with 12+ digit sequences as 10-digit phone numbers", () => {
+    const data = {
+      ...validEvent().data,
+      numericRef: "ref_886428186110",
+    };
+    expect(() => assertNoSensitiveData(data)).not.toThrow();
+  });
+
   it.each([
     ["a phone key", { phone: "9876543210" }],
     ["a contactNumber key", { contactNumber: "+919876543210" }],

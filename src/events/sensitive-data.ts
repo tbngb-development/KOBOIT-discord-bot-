@@ -7,11 +7,14 @@ import { EventValidationError } from "../errors/app-error";
  */
 const SENSITIVE_KEY =
   /^(phone|phoneNumber|contactNumber|leadPhone|transcript|recording|recordingUrl|apiKey|apiSecret|secret|password|token|csv|csvContent|csvRows|rawFileUrl|fileUrl|cloudinaryUrl)$/i;
-const PHONE_VALUE = /(?:\+?91[\s-]?)?[6-9]\d{9}(?!\d)/;
+const PHONE_VALUE = /(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{9}(?!\d)/;
 const RAW_URL = /^https?:\/\//i;
+const UUID_VALUE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function collectIssues(value: unknown, path: string, issues: string[]): void {
   if (typeof value === "string") {
+    if (UUID_VALUE.test(value)) return;
     if (PHONE_VALUE.test(value)) issues.push(`${path}: possible customer phone number`);
     if (RAW_URL.test(value)) issues.push(`${path}: raw file/URL values are not allowed`);
     return;
