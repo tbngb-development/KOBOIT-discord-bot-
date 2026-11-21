@@ -11,6 +11,16 @@ import {
   type BatchFailedEvent,
 } from "./contracts/batch-failed";
 import {
+  CAMPAIGN_COMPLETED_EVENT,
+  campaignCompletedEventSchema,
+  type CampaignCompletedEvent,
+} from "./contracts/campaign-completed";
+import {
+  CAMPAIGN_CREATED_EVENT,
+  campaignCreatedEventSchema,
+  type CampaignCreatedEvent,
+} from "./contracts/campaign-created";
+import {
   BATCH_UPLOADED_EVENT,
   batchUploadedEventSchema,
   type BatchUploadedEvent,
@@ -31,6 +41,8 @@ export type KnownEvent =
   | BatchUploadedEvent
   | BatchCompletedEvent
   | BatchFailedEvent
+  | CampaignCreatedEvent
+  | CampaignCompletedEvent
   | WalletLowBalanceEvent;
 
 export type ResolvedEvent =
@@ -88,6 +100,26 @@ export function resolveKnownEvent(envelope: DiscordEventEnvelope): ResolvedEvent
     if (!result.success) {
       throw new EventValidationError(
         validationMessage(BATCH_FAILED_EVENT, result.error.issues),
+      );
+    }
+    return { supported: true, event: result.data };
+  }
+
+  if (envelope.eventType === CAMPAIGN_CREATED_EVENT) {
+    const result = campaignCreatedEventSchema.safeParse(envelope);
+    if (!result.success) {
+      throw new EventValidationError(
+        validationMessage(CAMPAIGN_CREATED_EVENT, result.error.issues),
+      );
+    }
+    return { supported: true, event: result.data };
+  }
+
+  if (envelope.eventType === CAMPAIGN_COMPLETED_EVENT) {
+    const result = campaignCompletedEventSchema.safeParse(envelope);
+    if (!result.success) {
+      throw new EventValidationError(
+        validationMessage(CAMPAIGN_COMPLETED_EVENT, result.error.issues),
       );
     }
     return { supported: true, event: result.data };

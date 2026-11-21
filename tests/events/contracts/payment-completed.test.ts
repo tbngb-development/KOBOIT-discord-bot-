@@ -17,7 +17,7 @@ describe("payment.completed contract", () => {
 
   it("treats unregistered event types as unsupported without throwing", () => {
     const result = resolveKnownEvent(
-      validEvent({ eventType: "campaign.created", eventVersion: 1 }),
+      validEvent({ eventType: "campaign.failed", eventVersion: 1 }),
     );
 
     expect(result.supported).toBe(false);

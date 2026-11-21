@@ -17,6 +17,8 @@ import {
   validBatchCompletedEvent,
   validBatchFailedEvent,
   validBatchUploadedEvent,
+  validCampaignCompletedEvent,
+  validCampaignCreatedEvent,
   validEvent,
   validWalletLowBalanceEvent,
 } from "../helpers";
@@ -80,6 +82,20 @@ describe("HTTP to delivery queue integration", () => {
       url: `${makeConfig().frontendUrl}/campaigns/camp-1/batches`,
     },
     {
+      label: "campaign.created",
+      build: validCampaignCreatedEvent,
+      channel: "campaigns-channel",
+      title: "Campaign created",
+      url: `${makeConfig().frontendUrl}/campaigns/camp-1`,
+    },
+    {
+      label: "campaign.completed",
+      build: validCampaignCompletedEvent,
+      channel: "campaigns-channel",
+      title: "Campaign completed",
+      url: `${makeConfig().frontendUrl}/campaigns/camp-1`,
+    },
+    {
       label: "wallet.low_balance",
       build: validWalletLowBalanceEvent,
       channel: "payments-channel",
@@ -136,7 +152,7 @@ describe("HTTP to delivery queue integration", () => {
   it("acknowledges an unregistered event type without queueing", async () => {
     const response = await signedRequest(
       app,
-      validEvent({ eventType: "campaign.created" }),
+      validEvent({ eventType: "campaign.failed" }),
     );
 
     expect(response.status).toBe(202);

@@ -9,6 +9,8 @@ import {
   validBatchCompletedEvent,
   validBatchFailedEvent,
   validBatchUploadedEvent,
+  validCampaignCompletedEvent,
+  validCampaignCreatedEvent,
   validEvent,
   validWalletLowBalanceEvent,
 } from "../helpers";
@@ -95,6 +97,20 @@ describe("event delivery pipeline", () => {
       ["developer-role"],
     ],
     [
+      "campaign.created",
+      validCampaignCreatedEvent,
+      "campaigns-channel",
+      "http://localhost:3001/campaigns/camp-1",
+      ["developer-role"],
+    ],
+    [
+      "campaign.completed",
+      validCampaignCompletedEvent,
+      "campaigns-channel",
+      "http://localhost:3001/campaigns/camp-1",
+      ["developer-role"],
+    ],
+    [
       "wallet.low_balance",
       validWalletLowBalanceEvent,
       "payments-channel",
@@ -178,7 +194,7 @@ describe("event delivery pipeline", () => {
   it("skips enqueue for an unregistered event type", async () => {
     const { pipeline, enqueue } = setup();
 
-    await pipeline(validEvent({ eventType: "campaign.created" }));
+    await pipeline(validEvent({ eventType: "campaign.failed" }));
 
     expect(enqueue).not.toHaveBeenCalled();
   });

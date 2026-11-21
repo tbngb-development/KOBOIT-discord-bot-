@@ -4,7 +4,7 @@ Independently deployable **internal** notification service for the KOOI SaaS
 platform. Discord is a notification surface only — KOOI remains the source of
 truth for all business data and lifecycle state.
 
-> **Current scope: five registered event contracts with Phase 6 verification.**
+> **Current scope: seven registered event contracts with Phase 6 verification.**
 > Unknown/future event types are acknowledged without enqueue.
 
 ---
@@ -20,7 +20,7 @@ truth for all business data and lifecycle state.
 | Redis via BullMQ as **transport only** | Distinct prefix `{discord}` and queue `discord-delivery`. No delivery-status keys, no Postgres delivery table. |
 | In-memory dedupe with TTL | Process-local `Map`; no Redis/DB dedupe records. Deterministic event IDs and the backend outbox provide durability while this process discards its cache. |
 | Sensitive-data deny-list **before** Zod | Runs on raw `data`, so smuggled unknown keys (phone, transcript, recording, secrets, CSV, raw URLs, Cloudinary URLs) are caught even though Zod would strip them. |
-| Supported events only; unknown acknowledged | `payment.completed`, `batch.uploaded`, `batch.completed`, `batch.failed`, and `wallet.low_balance` are registered; other event types are logged and skipped (no enqueue). |
+| Supported events only; unknown acknowledged | `payment.completed`, `batch.uploaded`, `batch.completed`, `batch.failed`, `campaign.created`, `campaign.completed`, and `wallet.low_balance` are registered; other event types are logged and skipped (no enqueue). |
 | Money displayed from integer paisa | `49900` paise → `₹499.00`. Currency-aware formatting in the template. |
 | Environment label from the envelope, service fallback | The backend stamps `environment` on every event; the service falls back to `APP_ENV` when it is missing (legacy outbox rows), and normalizes unknown labels instead of rejecting them so a bad row cannot poison the relay. |
 | Least privilege: `GatewayIntentBits.Guilds` only | No privileged intents; no message/member reading. Bot permissions: View Channels + Send Messages + Embed Links + Mention Roles (`150528`). |
@@ -162,6 +162,8 @@ the service uses its own `APP_ENV` (then `NODE_ENV`, defaulting to
 | `batch.uploaded` | batches | Batch accepted for processing |
 | `batch.completed` | batches | Provider finalization completed |
 | `batch.failed` | batches | Processing failed; user-friendly reason only |
+| `campaign.created` | campaigns | Campaign persisted in DRAFT (Bolna or Sarvam) |
+| `campaign.completed` | campaigns | Campaign reached terminal COMPLETED state |
 | `wallet.low_balance` | payments | Active-plan threshold crossing; re-arms after recovery |
 
 ### Role pings
@@ -215,7 +217,7 @@ because they use a fake producer and never construct a real queue).
 
 ### Backend publisher wiring
 
-The KOOI backend emits all five registered events through a shared publisher.
+The KOOI backend emits all seven registered events through a shared publisher.
 By default the envelope is appended to the Postgres `DiscordEventOutbox` and a
 polling relay signs and POSTs it; set `DISCORD_OUTBOX_ENABLED=false` to use the
 direct HTTP publisher instead. Add these to the **backend** `.env`:
@@ -241,17 +243,19 @@ logged, never propagated to the business operation. The backend signs with
 
 Emission points: `payment.completed` after successful capture, `batch.uploaded`
 after batch acceptance, `batch.completed`/`batch.failed` after the batch worker
-reaches a terminal state, and `wallet.low_balance` on the active-plan threshold
-crossing. Batch failure payloads contain only the user-friendly reason; no
-technical error, phone number, CSV content, recording, transcript, or raw file
-URL is sent.
+reaches a terminal state, `campaign.created` after a campaign is persisted,
+`campaign.completed` on the first transition to COMPLETED (manual status update,
+Sarvam lifecycle sync, or webhook settlement), and `wallet.low_balance` on the
+active-plan threshold crossing. Batch failure payloads contain only the
+user-friendly reason; no technical error, phone number, CSV content, recording,
+transcript, or raw file URL is sent.
 
 ---
 
 ## Testing instructions
 
 ```bash
-npm test       # 175 tests across 24 files, all should pass
+npm test       # 202 tests across 28 files, all should pass
 npm run build  # TypeScript compile check
 ```
 
@@ -263,7 +267,7 @@ What the suite proves:
 - **Baseline:** config fails fast; HMAC accepts valid requests and rejects
   tampered, stale, future, malformed, and non-hex signatures; health routes and
   graceful shutdown work.
-- **Contracts:** all five registered events resolve to typed v1 contracts;
+- **Contracts:** all seven registered events resolve to typed v1 contracts;
   invalid versions, amounts, statuses, providers, paths, and missing fields are
   rejected.
 - **Sensitive data:** phone keys/values, transcripts, recordings, API keys,
@@ -275,7 +279,7 @@ What the suite proves:
 - **Role pings:** domain-based role resolution, exact `<@&roleId>` content,
   `allowedMentions` restricted to those roles, no-role fallback, and both roles
   on final-failure alerts are covered.
-- **Templates:** all five embeds use allow-listed fields, `₹499.00` formatting,
+- **Templates:** all seven embeds use allow-listed fields, `₹499.00` formatting,
   and no sensitive strings.
 - **Environment labels:** `APP_ENV` parsing and fallbacks; the footer badge is
   appended once and never duplicated; the pipeline stamps the event's label and
@@ -289,13 +293,14 @@ What the suite proves:
   duplicates and unknown types skip enqueue; sensitive/broken events are
   rejected; enqueue failures propagate.
 - **Phase 6 integration/security:** signed HTTP requests reach the queue for all
-  five events; duplicate IDs produce one job; swapped bodies get `401`;
+  seven events; duplicate IDs produce one job; swapped bodies get `401`;
   signed sensitive data gets `400`; queue outages return `500` without crashing;
   the bot opens only the non-privileged `Guilds` intent.
 
 The backend suite separately covers outbox append, relay retry/deferral, 429
 surfacing, business-operation isolation during notification failures, and the
-`batch.completed` / `batch.failed` / `wallet.low_balance` emission rules.
+`batch.completed` / `batch.failed` / `campaign.created` / `campaign.completed` /
+`wallet.low_balance` emission rules.
 
 ### Manual smoke test (needs configured bot + Redis)
 

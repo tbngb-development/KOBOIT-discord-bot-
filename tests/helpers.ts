@@ -166,6 +166,52 @@ export function validBatchFailedEvent(overrides: Record<string, unknown> = {}) {
   };
 }
 
+export function validCampaignCreatedEvent(overrides: Record<string, unknown> = {}) {
+  return {
+    eventId: "campaign.created:camp-1:created",
+    eventType: "campaign.created",
+    eventVersion: 1,
+    occurredAt: "2026-11-17T10:00:00.000Z",
+    tenantId: "tenant-1",
+    source: "kooi-backend",
+    data: {
+      tenantName: "Acme Motors",
+      tenantId: "tenant-1",
+      campaignId: "camp-1",
+      campaignName: "Winter Sale 2026",
+      provider: "BOLNA",
+      status: "DRAFT",
+      totalLeads: 0,
+      dashboardPath: "/campaigns/camp-1",
+    },
+    ...overrides,
+  };
+}
+
+export function validCampaignCompletedEvent(overrides: Record<string, unknown> = {}) {
+  return {
+    eventId: "campaign.completed:camp-1:completed",
+    eventType: "campaign.completed",
+    eventVersion: 1,
+    occurredAt: "2026-11-17T12:00:00.000Z",
+    tenantId: "tenant-1",
+    source: "kooi-backend",
+    data: {
+      tenantName: "Acme Motors",
+      tenantId: "tenant-1",
+      campaignId: "camp-1",
+      campaignName: "Winter Sale 2026",
+      provider: "BOLNA",
+      totalLeads: 100,
+      calledLeads: 95,
+      completedLeads: 80,
+      failedLeads: 15,
+      dashboardPath: "/campaigns/camp-1",
+    },
+    ...overrides,
+  };
+}
+
 export function validWalletLowBalanceEvent(overrides: Record<string, unknown> = {}) {
   return {
     eventId: "wallet.low_balance:tenant-1:crossed",

@@ -15,6 +15,8 @@ import type { Logger } from "../logging/logger";
 import { buildBatchCompletedEmbed } from "../templates/batch-completed.template";
 import { buildBatchFailedEmbed } from "../templates/batch-failed.template";
 import { buildBatchUploadedEmbed } from "../templates/batch-uploaded.template";
+import { buildCampaignCompletedEmbed } from "../templates/campaign-completed.template";
+import { buildCampaignCreatedEmbed } from "../templates/campaign-created.template";
 import { buildPaymentCompletedEmbed } from "../templates/payment-completed.template";
 import { buildWalletLowBalanceEmbed } from "../templates/wallet-low-balance.template";
 import type { IdempotencyGuard } from "./idempotency";
@@ -30,6 +32,10 @@ function renderEmbed(typed: KnownEvent, dashboardUrl: string): DiscordEmbed {
       return buildBatchCompletedEmbed(typed, dashboardUrl);
     case "batch.failed":
       return buildBatchFailedEmbed(typed, dashboardUrl);
+    case "campaign.created":
+      return buildCampaignCreatedEmbed(typed, dashboardUrl);
+    case "campaign.completed":
+      return buildCampaignCompletedEmbed(typed, dashboardUrl);
     case "wallet.low_balance":
       return buildWalletLowBalanceEmbed(typed, dashboardUrl);
   }
