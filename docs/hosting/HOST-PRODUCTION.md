@@ -447,13 +447,13 @@ ln -s /srv/apps/notification-hub/shared/.env /srv/apps/notification-hub/releases
 
 ```bash
 cd /srv/apps/notification-hub/releases/v0.1.0
-npm ci
+npm ci --include=dev
 npm run build
 test -f dist/server.js   # must exist
 ```
 
-If `npm ci` fails with an `ioredis` v6 peer-dependency conflict, retry with
-`npm ci --legacy-peer-deps` and record the reason in the deployment ticket.
+If `npm ci --include=dev` fails with an `ioredis` v6 peer-dependency conflict, retry with
+`npm ci --include=dev --legacy-peer-deps` and record the reason in the deployment ticket.
 
 ### 11.4 Activate and start
 
@@ -489,7 +489,7 @@ chmod +x scripts/deploy.sh
 ./scripts/deploy.sh /srv/apps/notification-hub/releases/v0.2.0
 ```
 
-It runs `npm ci`, `npm run build`, verifies `dist/server.js`, repoints `current`,
+It runs `npm ci --include=dev`, `npm run build`, verifies `dist/server.js`, repoints `current`,
 reloads PM2, saves the process list, and checks health.
 
 ---
@@ -501,7 +501,7 @@ reloads PM2, saves the process list, and checks health.
 ```bash
 cd /srv/apps/notification-hub/releases/v0.1.0
 git pull --ff-only origin master
-npm ci
+npm ci --include=dev
 npm run build
 pm2 reload kooi-discord-notifications --update-env
 sleep 3 && pm2 status
@@ -738,7 +738,7 @@ sudo env PATH=$PATH:/usr/bin pm2 startup systemd -u kooi-dev --hp /home/kooi-dev
 
 ### `kooi-dev` can then
 
-- ✅ `git clone` / `git pull`, `npm ci`, `npm run build`
+- ✅ `git clone` / `git pull`, `npm ci --include=dev`, `npm run build`
 - ✅ edit `.env` and the ecosystem file in `shared/`
 - ✅ PM2 start / stop / reload / logs / save
 - ✅ read the backend outbox and run backend Prisma migrations
@@ -789,7 +789,7 @@ Copy this into the deployment ticket and tick each item.
 
 - [ ] Clone tag into `releases/vX.Y.Z`
 - [ ] Symlink `shared/.env` into the release
-- [ ] `npm ci && npm run build`
+- [ ] `npm ci --include=dev && npm run build`
 - [ ] `dist/server.js` exists
 - [ ] Repoint `current`
 - [ ] `pm2 start ... --env production` (or `pm2 reload`)

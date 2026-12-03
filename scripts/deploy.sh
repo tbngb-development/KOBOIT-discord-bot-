@@ -34,7 +34,9 @@ fi
 
 echo "==> Building $RELEASE_DIR"
 cd "$RELEASE_DIR"
-npm ci
+# Build needs TypeScript (a devDependency), so do not let NODE_ENV=production
+# make npm omit dev packages.
+npm ci --include=dev
 npm run build
 
 if [[ ! -f "$RELEASE_DIR/dist/server.js" ]]; then
