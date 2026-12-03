@@ -162,4 +162,17 @@ describe("parseRedisConnection", () => {
       db: 0,
     });
   });
+
+  it("preserves ACL username and enables TLS for rediss URLs", () => {
+    expect(
+      parseRedisConnection("rediss://appuser:p%40ss@redis.example.com:6380/1"),
+    ).toEqual({
+      host: "redis.example.com",
+      port: 6380,
+      username: "appuser",
+      password: "p@ss",
+      db: 1,
+      tls: {},
+    });
+  });
 });
