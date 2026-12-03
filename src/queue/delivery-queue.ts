@@ -1,3 +1,4 @@
+import type { ConnectionOptions } from "node:tls";
 import { Queue, Worker } from "bullmq";
 import type { AppConfig } from "../config/env";
 import type { DiscordEmbed } from "../discord/embed.types";
@@ -34,11 +35,18 @@ export interface DeliveryProducer {
 export interface RedisConnectionConfig {
   host: string;
   port: number;
+  username?: string;
   password?: string;
   db: number;
+  tls?: ConnectionOptions;
 }
 
-/** Converts a redis:// URL into the object shape BullMQ/ioredis expects. */
+/**
+ * Converts a redis:// or rediss:// URL into the object shape BullMQ/ioredis
+ * expects. TLS and ACL usernames must be preserved: dropping them makes a
+ * Upstash/Redis Cloud URL connect over plain TCP or authenticate as the wrong
+ * user.
+ */
 export function parseRedisConnection(url: string): RedisConnectionConfig {
   const parsed = new URL(url);
   const dbSegment = parsed.pathname.replace(/^\//, "");
@@ -46,8 +54,10 @@ export function parseRedisConnection(url: string): RedisConnectionConfig {
   return {
     host: parsed.hostname,
     port: parsed.port ? Number(parsed.port) : 6379,
+    username: parsed.username ? decodeURIComponent(parsed.username) : undefined,
     password: parsed.password ? decodeURIComponent(parsed.password) : undefined,
     db: dbSegment ? Number(dbSegment) || 0 : 0,
+    ...(parsed.protocol === "rediss:" ? { tls: {} } : {}),
   };
 }
 

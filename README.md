@@ -334,10 +334,24 @@ With both services running, Redis up, and the backend env vars above set:
 
 ---
 
+## Deployment
+
+Production hosting is documented separately from the KOOI API runbook in
+[`docs/hosting/HOST-PRODUCTION.md`](docs/hosting/HOST-PRODUCTION.md).
+
+Summary: the service runs on the shared VPS at `/srv/apps/notification-hub`,
+binds to `127.0.0.1:3005` (no Nginx, DNS, or TLS), runs under PM2 as a single
+`kooi-discord-notifications` instance, and uses the backend Redis instance with
+`REDIS_PREFIX={discord:production}`. The backend reaches it at
+`http://127.0.0.1:3005` and signs every envelope with the shared
+`KOOI_WEBHOOK_SECRET`.
+
 ## Remaining rollout prerequisites
 
 - Discord Admin and Developer role IDs still need to be supplied for the final
   channel-access review. The service only posts to the four approved internal
   channel IDs, uses no privileged intents, and never reads messages or member
   data.
-- **Phase 7:** PM2, Nginx/TLS, VPS secrets, and restart policy.
+- **Phase 7:** Hosting, PM2, VPS secrets, and restart policy are captured in
+  [`docs/hosting/HOST-PRODUCTION.md`](docs/hosting/HOST-PRODUCTION.md). No
+  Nginx/TLS is required because the service is loopback-only.

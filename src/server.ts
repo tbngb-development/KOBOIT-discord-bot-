@@ -46,8 +46,10 @@ async function main(): Promise<void> {
   await discord.login();
   logger.info("discord gateway connected", { guildId: config.discord.guildId });
 
-  const httpServer: Server = app.listen(config.port, () => {
-    logger.info("http server listening", { port: config.port });
+  // Internal-only service: bind loopback so port 3005 is never exposed publicly.
+  const HOST = "127.0.0.1";
+  const httpServer: Server = app.listen(config.port, HOST, () => {
+    logger.info("http server listening", { host: HOST, port: config.port });
   });
 
   const shutdown = createShutdownHandler(logger, [
